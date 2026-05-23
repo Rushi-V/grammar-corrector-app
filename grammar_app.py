@@ -4,162 +4,136 @@ import torch.nn.functional as F
 from transformers import T5Tokenizer, T5ForConditionalGeneration
 import nltk
 import difflib
-nltk.download('punkt_tab', quiet=True)
 
-# ── Page config ───────────────────────────────────────────────────────────────
+nltk.download("punkt", quiet=True)
+
 st.set_page_config(
     page_title="Grammar Corrector",
     page_icon="✍️",
     layout="wide",
 )
 
-# ── Custom CSS ────────────────────────────────────────────────────────────────
-st.markdown("""
+# ── Theme selector ────────────────────────────────────────────────────────────
+theme = st.selectbox("Theme", ["Light", "Dark"], key="theme_switch")
+
+if theme == "Light":
+    bg = "#F5F0E8"
+    text = "#1A1A1A"
+    box_bg = "#FFFDF7"
+    border = "#D4C9B0"
+    muted = "#888888"
+    button_bg = "#1A1A1A"
+    button_text = "#F5F0E8"
+else:
+    bg = "#111111"
+    text = "#F5F5F5"
+    box_bg = "#1E1E1E"
+    border = "#555555"
+    muted = "#BBBBBB"
+    button_bg = "#F5F5F5"
+    button_text = "#111111"
+
+# ── CSS ───────────────────────────────────────────────────────────────────────
+st.markdown(f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;1,9..144,300&family=IBM+Plex+Mono:wght@400;500&display=swap');
+html, body, .stApp {{
+    background-color: {bg} !important;
+    color: {text} !important;
+}}
 
-html, body, [class*="css"] {
-    font-family: 'IBM Plex Mono', monospace;
-    background-color: #F5F0E8;
-    color: #1A1A1A;
-}
+h1, h2, h3, h4, h5, h6, p, label, span, div {{
+    color: {text} !important;
+}}
 
-#MainMenu, footer, header { visibility: hidden; }
+.subtitle, .diff-box-label, .confidence-label {{
+    color: {muted} !important;
+}}
 
-h1 {
-    font-family: 'Fraunces', serif;
-    font-size: 2.8rem !important;
-    font-weight: 300 !important;
-    font-style: italic;
-    color: #1A1A1A;
-    letter-spacing: -0.02em;
-    margin-bottom: 0 !important;
-}
+.stTextArea textarea {{
+    background-color: {box_bg} !important;
+    color: {text} !important;
+    border: 1.5px solid {border} !important;
+}}
 
-.subtitle {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.78rem;
-    color: #888;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    margin-top: 0;
-    margin-bottom: 2rem;
-}
-
-.stTextArea textarea {
-    font-family: 'IBM Plex Mono', monospace !important;
-    font-size: 0.95rem !important;
-    background-color: #FFFDF7 !important;
-    border: 1.5px solid #D4C9B0 !important;
-    border-radius: 4px !important;
-    color: #1A1A1A !important;
-    padding: 14px !important;
-    transition: border-color 0.2s;
-}
-.stTextArea textarea:focus {
-    border-color: #1A1A1A !important;
-    box-shadow: none !important;
-}
-
-.stButton > button {
-    font-family: 'IBM Plex Mono', monospace !important;
-    font-size: 0.82rem !important;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    background-color: #1A1A1A !important;
-    color: #F5F0E8 !important;
-    border: none !important;
-    border-radius: 3px !important;
-    padding: 0.6rem 2rem !important;
-    transition: opacity 0.2s;
-}
-.stButton > button:hover {
-    opacity: 0.75 !important;
-}
-
-.diff-box {
-    background-color: #FFFDF7;
-    border: 1.5px solid #1A1A1A;
+.diff-box {{
+    background-color: {box_bg} !important;
+    color: {text} !important;
+    border: 1.5px solid {border} !important;
     border-radius: 4px;
     padding: 16px 18px;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.92rem;
-    color: #1A1A1A;
     min-height: 80px;
     line-height: 1.8;
     white-space: pre-wrap;
     word-break: break-word;
-}
+}}
 
-.diff-box-label {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: #888;
-    margin-bottom: 6px;
-}
+.stButton > button {{
+    background-color: {button_bg} !important;
+    color: {button_text} !important;
+    border: none !important;
+}}
 
-.removed {
+.stButton > button p,
+.stButton > button span {{
+    color: {button_text} !important;
+}}
+
+div[data-baseweb="select"] * {{
+    color: {text} !important;
+}}
+
+div[data-baseweb="select"] > div {{
+    background-color: {box_bg} !important;
+    border-color: {border} !important;
+}}
+
+div[data-baseweb="popover"] * {{
+    color: #111111 !important;
+}}
+
+hr {{
+    border-color: {border} !important;
+}}
+
+.removed {{
     background-color: #FFD9D9;
-    color: #8B0000;
+    color: #8B0000 !important;
     border-radius: 3px;
     padding: 1px 3px;
     text-decoration: line-through;
-}
+}}
 
-.added {
+.added {{
     background-color: #C8F0C8;
-    color: #1A5C1A;
+    color: #1A5C1A !important;
     border-radius: 3px;
     padding: 1px 3px;
     font-weight: 500;
-}
+}}
 
-.confidence-bar-wrap {
-    margin-top: 1.2rem;
-    margin-bottom: 0.25rem;
-}
-
-.confidence-label {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 0.72rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #555;
-    margin-bottom: 6px;
-}
-
-.confidence-bar-bg {
+.confidence-bar-bg {{
     background-color: #E0D9CC;
     border-radius: 3px;
     height: 8px;
     width: 100%;
-}
+}}
 
-.confidence-bar-fill {
+.confidence-bar-fill {{
     height: 8px;
     border-radius: 3px;
-}
-
-hr { border-color: #D4C9B0; margin: 1.5rem 0; }
-.stSpinner > div { border-top-color: #1A1A1A !important; }
-.stAlert {
-    font-family: 'IBM Plex Mono', monospace !important;
-    font-size: 0.82rem !important;
-    border-radius: 4px !important;
-}
+}}
 </style>
 """, unsafe_allow_html=True)
 
 # ── Header ────────────────────────────────────────────────────────────────────
 st.markdown("<h1>Grammar Corrector</h1>", unsafe_allow_html=True)
-st.markdown('<p class="subtitle">T5-powered · change highlighting · confidence scores</p>', unsafe_allow_html=True)
+st.markdown(
+    '<p class="subtitle">T5-powered · change highlighting · confidence scores</p>',
+    unsafe_allow_html=True,
+)
 
-# ── Sidebar ───────────────────────────────────────────────────────────────────
-with st.sidebar:
-    st.markdown("### Settings")
-
+# ── Settings ──────────────────────────────────────────────────────────────────
+with st.expander("Model Settings", expanded=False):
     model_path = st.text_input(
         "Model path or HF hub ID",
         value="vennify/t5-base-grammar-correction",
@@ -169,9 +143,8 @@ with st.sidebar:
     num_beams = st.slider("Beam search width", min_value=1, max_value=8, value=4)
     max_length = st.slider("Max output tokens", min_value=32, max_value=256, value=64)
 
-    st.markdown("---")
     st.markdown(
-        "<small style='color:#888;font-family:IBM Plex Mono,monospace'>Model is cached after first load.</small>",
+        "<small>Model is cached after first load.</small>",
         unsafe_allow_html=True,
     )
 
@@ -196,7 +169,6 @@ with st.spinner("Loading model…"):
 
 # ── Inference ─────────────────────────────────────────────────────────────────
 def correct_with_confidence(text: str, beams: int, max_len: int):
-    """Returns (corrected_text, confidence_0_to_1)."""
     input_text = "grammar: " + text.strip()
     enc = tokenizer(input_text, return_tensors="pt", truncation=True, max_length=128)
     input_ids = enc.input_ids.to(device)
@@ -213,33 +185,26 @@ def correct_with_confidence(text: str, beams: int, max_len: int):
 
     result = tokenizer.decode(outputs.sequences[0], skip_special_tokens=True)
 
-    # Strip leaked prefix
     for prefix in ["grammar:", "fix grammar:", "fix grammar"]:
         if result.lower().startswith(prefix):
             result = result[len(prefix):].strip()
 
-    # Mean token probability as confidence (first beam only)
     token_probs = [
         F.softmax(s, dim=-1)[0].max().item()
         for s in outputs.scores
     ]
-    confidence = sum(token_probs) / len(token_probs) if token_probs else 0.0
 
+    confidence = sum(token_probs) / len(token_probs) if token_probs else 0.0
     return result, confidence
 
 
 def correct_paragraph(text: str, beams: int, max_len: int):
-    """Returns list of (original, corrected, confidence) per sentence."""
     sentences = nltk.sent_tokenize(text.strip())
-    return [
-        (s, *correct_with_confidence(s, beams, max_len))
-        for s in sentences
-    ]
+    return [(s, *correct_with_confidence(s, beams, max_len)) for s in sentences]
 
 
 # ── Diff helpers ──────────────────────────────────────────────────────────────
 def build_diff_html(original: str, corrected: str):
-    """Returns (original_html, corrected_html) with inline word-level highlights."""
     orig_words = original.split()
     corr_words = corrected.split()
     matcher = difflib.SequenceMatcher(None, orig_words, corr_words)
@@ -282,45 +247,37 @@ def confidence_label(conf: float) -> str:
 def render_results(sentence_results: list, copy_key: str = "copy_output"):
     full_orig = " ".join(o for o, _, __ in sentence_results)
     full_corr = " ".join(c for _, c, __ in sentence_results)
-    avg_conf  = sum(conf for _, __, conf in sentence_results) / len(sentence_results)
+    avg_conf = sum(conf for _, __, conf in sentence_results) / len(sentence_results)
 
     orig_html, corr_html = build_diff_html(full_orig, full_corr)
 
-    # Side-by-side diff
     col_a, col_b = st.columns(2)
     with col_a:
         st.markdown('<div class="diff-box-label">Original</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="diff-box">{orig_html}</div>', unsafe_allow_html=True)
+
     with col_b:
         st.markdown('<div class="diff-box-label">Corrected</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="diff-box">{corr_html}</div>', unsafe_allow_html=True)
 
-    # Confidence bar
     pct = int(avg_conf * 100)
     st.markdown(f"""
-    <div class="confidence-bar-wrap">
-        <div class="confidence-label">Confidence · {pct}% — {confidence_label(avg_conf)}</div>
-        <div class="confidence-bar-bg">
-            <div class="confidence-bar-fill" style="width:{pct}%;background-color:{confidence_color(avg_conf)};"></div>
-        </div>
+    <div class="confidence-label">
+        Confidence · {pct}% — {confidence_label(avg_conf)}
+    </div>
+    <div class="confidence-bar-bg">
+        <div class="confidence-bar-fill" style="width:{pct}%;background-color:{confidence_color(avg_conf)};"></div>
     </div>
     """, unsafe_allow_html=True)
 
-    # Word / char counts + copy area
-    st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
-    count_col, _ = st.columns([3, 3])
-    with count_col:
-        st.markdown(
-            f"<small style='font-family:IBM Plex Mono,monospace;color:#888;'>"
-            f"Before: {len(full_orig.split())}w · {len(full_orig)}c"
-            f"&nbsp;&nbsp;→&nbsp;&nbsp;"
-            f"After: {len(full_corr.split())}w · {len(full_corr)}c</small>",
-            unsafe_allow_html=True,
-        )
+    st.markdown(
+        f"<small>Before: {len(full_orig.split())}w · {len(full_orig)}c "
+        f"→ After: {len(full_corr.split())}w · {len(full_corr)}c</small>",
+        unsafe_allow_html=True,
+    )
 
     with st.expander("Copy corrected text"):
-        st.text_area("", value=full_corr, height=100,
-                     key=copy_key, label_visibility="collapsed")
+        st.text_area("", value=full_corr, height=100, key=copy_key, label_visibility="collapsed")
 
     return full_corr
 
@@ -339,14 +296,16 @@ input_text = st.text_area(
 )
 
 col1, col2, col3, _ = st.columns([1, 1, 2, 2])
+
 with col1:
     run = st.button("Correct")
+
 with col2:
     clear = st.button("Clear")
+
 with col3:
     st.markdown(
-        f"<small style='font-family:IBM Plex Mono,monospace;color:#888;line-height:3'>"
-        f"{len(input_text.split())} words · {len(input_text)} chars</small>",
+        f"<small>{len(input_text.split())} words · {len(input_text)} chars</small>",
         unsafe_allow_html=True,
     )
 
@@ -362,6 +321,7 @@ if run:
             sentence_results = correct_paragraph(input_text, num_beams, max_length)
 
         no_change = all(o.strip().lower() == c.strip().lower() for o, c, _ in sentence_results)
+
         if no_change:
             st.caption("No changes — input may already be correct.")
         else:
@@ -369,23 +329,32 @@ if run:
 
 # ── File upload ───────────────────────────────────────────────────────────────
 st.markdown("---")
+
 with st.expander("Correct a text file (.txt)"):
     uploaded_file = st.file_uploader("Upload a .txt file", type=["txt"])
 
     if uploaded_file is not None:
         raw_text = uploaded_file.read().decode("utf-8")
-        st.text_area("File contents", value=raw_text, height=150,
-                     disabled=True, key="file_preview")
+
+        st.text_area(
+            "File contents",
+            value=raw_text,
+            height=150,
+            disabled=True,
+            key="file_preview",
+        )
 
         if st.button("Correct file"):
             with st.spinner("Correcting file…"):
                 file_results = correct_paragraph(raw_text, num_beams, max_length)
 
             no_change = all(o.strip().lower() == c.strip().lower() for o, c, _ in file_results)
+
             if no_change:
                 st.caption("No changes — file may already be correct.")
             else:
                 full_corr = render_results(file_results, copy_key="copy_file")
+
                 st.download_button(
                     "Download corrected .txt",
                     data=full_corr.encode("utf-8"),
@@ -395,19 +364,22 @@ with st.expander("Correct a text file (.txt)"):
 
 # ── Batch mode ────────────────────────────────────────────────────────────────
 st.markdown("---")
+
 with st.expander("Batch correction (one sentence per line)"):
     batch_input = st.text_area("Sentences", height=180, key="batch")
+
     if st.button("Run batch"):
-        lines = [l for l in batch_input.splitlines() if l.strip()]
+        lines = [line for line in batch_input.splitlines() if line.strip()]
+
         if not lines:
             st.warning("No input found.")
         else:
-            import pandas as pd
             corrected_lines, confidences = [], []
             bar = st.progress(0)
+
             for i, line in enumerate(lines):
-                c, conf = correct_with_confidence(line, num_beams, max_length)
-                corrected_lines.append(c)
+                corrected, conf = correct_with_confidence(line, num_beams, max_length)
+                corrected_lines.append(corrected)
                 confidences.append(f"{int(conf * 100)}%")
                 bar.progress((i + 1) / len(lines))
 
@@ -416,9 +388,11 @@ with st.expander("Batch correction (one sentence per line)"):
                 "corrected": corrected_lines,
                 "confidence": confidences,
             })
+
             st.dataframe(df_out, use_container_width=True)
 
             csv = df_out.to_csv(index=False).encode()
+
             st.download_button(
                 "Download CSV",
                 data=csv,
