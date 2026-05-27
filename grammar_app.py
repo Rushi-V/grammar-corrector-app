@@ -4,12 +4,14 @@ import torch.nn.functional as F
 from transformers import T5Tokenizer, T5ForConditionalGeneration
 import nltk
 import difflib
+import pandas as pd
 
 nltk.download("punkt", quiet=True)
+nltk.download("punkt_tab", quiet=True)
 
 st.set_page_config(
     page_title="Grammar Corrector",
-    page_icon="✍️",
+    page_icon="🦧",
     layout="wide",
 )
 
